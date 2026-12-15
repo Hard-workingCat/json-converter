@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>JSON 转换工具</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="converters.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="page-width header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">{ }</span>
+        <span>JSON 工具箱</span>
+      </div>
+      <span class="local-status" title="全部处理在当前浏览器中完成，数据无需上传"><span></span>本地运行</span>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="intro">
+      <h1>JSON 转换工具</h1>
+      <p>格式化、压缩和校验 JSON，或在常用数据格式之间转换。</p>
+    </div>
+
+    <fieldset class="mode-panel">
+      <legend class="visually-hidden">转换模式</legend>
+      <div class="mode-heading" aria-hidden="true">转换模式</div>
+      <div class="mode-list">
+        <label class="mode-option">
+          <input type="radio" name="mode" value="format" checked>
+          <span><i class="icon icon-format" aria-hidden="true"></i>格式化</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="minify">
+          <span><i class="icon icon-minify" aria-hidden="true"></i>压缩</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="validate">
+          <span><i class="icon icon-check" aria-hidden="true"></i>校验</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="json-to-csv">
+          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> CSV</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="csv-to-json">
+          <span>CSV <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> JSON</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="json-to-xml">
+          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> XML</span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="json-to-yaml">
+          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> YAML</span>
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="tool-area">
+      <section id="input-panel" class="editor-panel" aria-labelledby="input-heading">
+        <div class="panel-header">
+          <h2 id="input-heading"><label for="input">输入</label><span id="input-format" class="format-tag">JSON</span></h2>
+          <div class="panel-tools">
+            <button type="button" id="load-sample" class="tool-button"><i class="icon icon-file" aria-hidden="true"></i>示例</button>
+            <button type="button" id="open-file" class="tool-button"><i class="icon icon-folder" aria-hidden="true"></i>打开文件</button>
+            <button type="button" id="clear-input" class="tool-button"><i class="icon icon-clear" aria-hidden="true"></i>清空</button>
+            <input id="file-picker" type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>
+          </div>
+        </div>
+        <div class="editor" id="input-editor">
+          <div class="gutter" aria-hidden="true"><pre id="input-lines">1</pre></div>
+          <div class="code-body">
+            <pre id="input-highlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea id="input" placeholder="在此粘贴或输入 JSON…" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-describedby="mode-help"></textarea>
+          </div>
+        </div>
+        <div class="panel-footer">
+          <span id="input-count">0 字符</span>
+          <span class="drop-hint">可拖入文件</span>
+        </div>
+      </section>
+
+      <div class="actions">
+        <div class="settings">
+          <label id="indent-field" class="indent-field" for="indent">缩进
+            <select id="indent">
+              <option value="2">2 个空格</option>
+              <option value="4">4 个空格</option>
+            </select>
+          </label>
+          <p id="mode-help" class="mode-help">为 JSON 添加缩进和换行。</p>
+        </div>
+        <div class="run-tools">
+          <span class="shortcut" aria-hidden="true"><kbd id="shortcut-modifier">Ctrl</kbd><kbd>Enter</kbd></span>
+          <button type="button" id="run" class="primary-button" aria-keyshortcuts="Control+Enter Meta+Enter"><span id="run-label">开始转换</span><span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <p id="status" class="status" role="status" aria-atomic="true"></p>
+
+      <section class="editor-panel" aria-labelledby="output-heading">
+        <div class="panel-header">
+          <h2 id="output-heading"><label for="output">输出</label><span id="output-format" class="format-tag">JSON</span></h2>
+          <div class="panel-tools">
+            <button type="button" id="copy-output" class="tool-button" disabled><i class="icon icon-copy" aria-hidden="true"></i>复制</button>
+            <button type="button" id="download-output" class="tool-button" disabled><i class="icon icon-download" aria-hidden="true"></i>下载</button>
+          </div>
+        </div>
+        <div class="editor" id="output-editor">
+          <div class="gutter" aria-hidden="true"><pre id="output-lines">1</pre></div>
+          <div class="code-body">
+            <pre id="output-highlight" class="code-highlight" aria-hidden="true"></pre>
+            <textarea id="output" wrap="off" spellcheck="false" readonly></textarea>
+            <div id="output-empty" class="output-empty">
+              <span class="empty-mark" aria-hidden="true"><i class="icon icon-terminal"></i></span>
+              <span>转换结果会显示在这里</span>
+            </div>
+          </div>
+        </div>
+        <div class="panel-footer"><span id="output-count">0 字符</span></div>
+      </section>
+    </div>
+
+    <noscript><p class="status" data-state="error">请启用浏览器的 JavaScript 后再使用。</p></noscript>
+  </main>
+</body>
+</html>
