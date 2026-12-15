@@ -124,8 +124,116 @@ function createEditor(name) {
   }
 
   textarea.addEventListener("scroll", syncScroll);
-  window.addEventListener("resize", syncScroll);
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(syncScroll);
+    observer.observe(textarea);
+  } else {
+    window.addEventListener("resize", syncScroll);
+  }
   return { textarea, render };
+}
+
+function setupTheme() {
+  const root = document.documentElement;
+  const button = get("theme-toggle");
+  const metaColor = document.querySelector('meta[name="theme-color"]');
+  const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const storageKey = "json-converter-theme";
+  let preference;
+
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved === "light" || saved === "dark") preference = saved;
+  } catch {
+    // Storage can be unavailable when the page is opened locally.
+  }
+
+  function applyTheme() {
+    const theme = preference ?? (systemTheme.matches ? "dark" : "light");
+    const dark = theme === "dark";
+    root.dataset.theme = theme;
+    button.setAttribute("aria-pressed", String(dark));
+    button.title = dark ? "切换到浅色模式" : "切换到深色模式";
+    metaColor?.setAttribute("content", getComputedStyle(root).getPropertyValue("--background").trim());
+  }
+
+  button.addEventListener("click", () => {
+    preference = root.dataset.theme === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(storageKey, preference);
+    } catch {
+      // The current tab still keeps the selected theme.
+    }
+    applyTheme();
+  });
+  systemTheme.addEventListener?.("change", applyTheme);
+  applyTheme();
+}
+
+function setupWorkspaceFullscreen() {
+  const root = document.documentElement;
+  const workspace = get("converter-workspace");
+  const button = get("fullscreen-toggle");
+  const label = get("fullscreen-label");
+  let changing = false;
+
+  function setFullscreen(active) {
+    const wasActive = workspace.classList.contains("is-fullscreen");
+    workspace.classList.toggle("is-fullscreen", active);
+    root.classList.toggle("workspace-fullscreen", active);
+    button.setAttribute("aria-pressed", String(active));
+    button.title = active ? "退出全屏（Esc）" : "全屏显示编辑区";
+    label.textContent = active ? "退出全屏" : "全屏";
+    if (wasActive && !active) button.focus({ preventScroll: true });
+  }
+
+  workspace.addEventListener("fullscreenchange", () => {
+    setFullscreen(document.fullscreenElement === workspace);
+  });
+
+  button.addEventListener("click", async () => {
+    if (changing) return;
+
+    if (document.fullscreenElement === workspace) {
+      changing = true;
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // The browser can still exit its fullscreen view with Escape.
+      } finally {
+        changing = false;
+      }
+      return;
+    }
+
+    if (workspace.classList.contains("is-fullscreen")) {
+      setFullscreen(false);
+      return;
+    }
+
+    if (document.fullscreenEnabled && workspace.requestFullscreen) {
+      changing = true;
+      try {
+        await workspace.requestFullscreen();
+        return;
+      } catch {
+        // Use the viewport-sized layout when the browser denies native fullscreen.
+      } finally {
+        changing = false;
+      }
+    }
+
+    setFullscreen(true);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.isComposing && !document.fullscreenElement && workspace.classList.contains("is-fullscreen")) {
+      event.preventDefault();
+      setFullscreen(false);
+    }
+  });
+
+  setFullscreen(false);
 }
 
 const input = createEditor("input");
@@ -340,4 +448,6 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+setupTheme();
+setupWorkspaceFullscreen();
 selectMode(activeMode);

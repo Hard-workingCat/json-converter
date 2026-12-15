@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8fc">
   <title>JSON 转换工具</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <script src="converters.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=2" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -26,42 +26,53 @@
       <p>格式化、压缩和校验 JSON，或在常用数据格式之间转换。</p>
     </div>
 
-    <fieldset class="mode-panel">
-      <legend class="visually-hidden">转换模式</legend>
-      <div class="mode-heading" aria-hidden="true">转换模式</div>
-      <div class="mode-list">
-        <label class="mode-option">
-          <input type="radio" name="mode" value="format" checked>
-          <span><i class="icon icon-format" aria-hidden="true"></i>格式化</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="minify">
-          <span><i class="icon icon-minify" aria-hidden="true"></i>压缩</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="validate">
-          <span><i class="icon icon-check" aria-hidden="true"></i>校验</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="json-to-csv">
-          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> CSV</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="csv-to-json">
-          <span>CSV <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> JSON</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="json-to-xml">
-          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> XML</span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="mode" value="json-to-yaml">
-          <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> YAML</span>
-        </label>
+    <div class="tool-area" id="converter-workspace">
+      <div class="mode-panel">
+        <div class="mode-header">
+          <h2 id="mode-heading" class="mode-heading">转换模式</h2>
+          <div class="workspace-tools">
+            <button type="button" class="workspace-button" id="theme-toggle" aria-pressed="false">
+              <i class="icon icon-theme" aria-hidden="true"></i><span>深色模式</span>
+            </button>
+            <button type="button" class="workspace-button" id="fullscreen-toggle" aria-pressed="false" aria-controls="converter-workspace">
+              <i class="icon icon-fullscreen" aria-hidden="true"></i><span id="fullscreen-label">全屏</span>
+            </button>
+          </div>
+        </div>
+        <fieldset class="mode-fieldset" aria-labelledby="mode-heading">
+          <div class="mode-list">
+            <label class="mode-option">
+              <input type="radio" name="mode" value="format" checked>
+              <span><i class="icon icon-format" aria-hidden="true"></i>格式化</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="minify">
+              <span><i class="icon icon-minify" aria-hidden="true"></i>压缩</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="validate">
+              <span><i class="icon icon-check" aria-hidden="true"></i>校验</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="json-to-csv">
+              <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> CSV</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="csv-to-json">
+              <span>CSV <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> JSON</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="json-to-xml">
+              <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> XML</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="json-to-yaml">
+              <span>JSON <b class="mode-arrow" aria-hidden="true">→</b><span class="visually-hidden">转</span> YAML</span>
+            </label>
+          </div>
+        </fieldset>
       </div>
-    </fieldset>
 
-    <div class="tool-area">
       <section id="input-panel" class="editor-panel" aria-labelledby="input-heading">
         <div class="panel-header">
           <h2 id="input-heading"><label for="input">输入</label><span id="input-format" class="format-tag">JSON</span></h2>
@@ -102,7 +113,7 @@
       </div>
       <p id="status" class="status" role="status" aria-atomic="true"></p>
 
-      <section class="editor-panel" aria-labelledby="output-heading">
+      <section id="output-panel" class="editor-panel" aria-labelledby="output-heading">
         <div class="panel-header">
           <h2 id="output-heading"><label for="output">输出</label><span id="output-format" class="format-tag">JSON</span></h2>
           <div class="panel-tools">
