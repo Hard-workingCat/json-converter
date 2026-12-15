@@ -19,7 +19,7 @@ const rowsSample = `[
 const csvSample = "id,name,role\n001,小林,开发者\n002,小周,设计师";
 
 const modes = {
-  format: { input: "JSON", output: "JSON", indent: true, help: "为 JSON 添加缩进和换行。" },
+  format: { input: "JSON", output: "JSON", indent: true, help: "粘贴 JSON 后自动格式化。" },
   minify: { input: "JSON", output: "JSON", help: "去掉多余的空格和换行，保留字段和值。" },
   validate: { input: "JSON", output: "JSON", label: "开始校验", help: "检查 JSON 语法，并提示解析出错的位置。" },
   "json-to-csv": { input: "JSON", output: "CSV", sample: rowsSample, help: "输入对象数组。CSV 首行汇总所有字段，嵌套值写成 JSON 文本。" },
@@ -242,12 +242,14 @@ const inputPanel = get("input-panel");
 const outputEmpty = get("output-empty");
 const status = get("status");
 const filePicker = get("file-picker");
+const modeSelect = get("mode-select");
 const indent = get("indent");
+const runButton = get("run");
 const copyButton = get("copy-output");
 const downloadButton = get("download-output");
 
 let activeMode = "format";
-let showingSample = true;
+let showingSample = false;
 let importedText;
 let outputValue;
 let fileReadId = 0;
@@ -288,7 +290,7 @@ function loadSample() {
 function selectMode(value) {
   activeMode = value;
   const mode = modes[activeMode];
-  document.querySelector(`input[name="mode"][value="${value}"]`).checked = true;
+  modeSelect.value = value;
   get("input-format").textContent = mode.input;
   get("output-format").textContent = mode.output;
   get("indent-field").hidden = !mode.indent;
@@ -391,18 +393,22 @@ function downloadOutput() {
   setStatus(`已发起下载 ${link.download}。`, "success");
 }
 
-if (/Mac/.test(navigator.platform)) get("shortcut-modifier").textContent = "⌘";
+runButton.title = /Mac/.test(navigator.platform) ? "⌘+Enter" : "Ctrl+Enter";
 
-document.querySelector(".mode-list").addEventListener("change", (event) => {
+modeSelect.addEventListener("change", () => {
   fileReadId += 1;
-  selectMode(event.target.value);
+  selectMode(modeSelect.value);
 });
-input.textarea.addEventListener("input", () => {
+input.textarea.addEventListener("input", (event) => {
   fileReadId += 1;
   showingSample = false;
   importedText = undefined;
   input.render(modes[activeMode].input);
-  resetResult();
+  if (activeMode === "format" && event.inputType === "insertFromPaste") {
+    run();
+  } else {
+    resetResult();
+  }
 });
 get("load-sample").addEventListener("click", () => {
   fileReadId += 1;
@@ -438,7 +444,7 @@ inputPanel.addEventListener("drop", (event) => {
 indent.addEventListener("change", () => {
   if (outputValue !== undefined) run();
 });
-get("run").addEventListener("click", run);
+runButton.addEventListener("click", run);
 copyButton.addEventListener("click", copyOutput);
 downloadButton.addEventListener("click", downloadOutput);
 document.addEventListener("keydown", (event) => {
