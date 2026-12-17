@@ -53,6 +53,63 @@
     return source.match(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^ \t\r\n{}\[\],:"]+/g);
   }
 
+  function embeddedJson(value) {
+    let candidate = value.trim();
+    for (let layer = 0; layer <= 4; layer += 1) {
+      const first = candidate[0];
+      const last = candidate.at(-1);
+      if ((first === "{" && last === "}") || (first === "[" && last === "]")) {
+        try {
+          JSON.parse(candidate);
+          return candidate;
+        } catch {
+          // The value may still contain encoded delimiters.
+        }
+      }
+      if (layer === 4) break;
+
+      let decoded;
+      try {
+        if (first === '"' && last === '"') {
+          decoded = JSON.parse(candidate);
+        } else if (/%[0-9a-f]{2}/i.test(candidate)) {
+          decoded = decodeURIComponent(candidate);
+        } else if (/^[A-Za-z0-9+/_-]{4,}={0,2}$/.test(candidate)) {
+          const base64 = candidate.replaceAll("-", "+").replaceAll("_", "/");
+          const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+          decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        }
+      } catch {
+        break;
+      }
+      if (typeof decoded !== "string" || decoded === candidate) break;
+      candidate = decoded.trim();
+    }
+    return null;
+  }
+
+  function expandEmbeddedJson(tokens) {
+    const expanded = [];
+    let decodedCount = 0;
+    function append(source, depth) {
+      for (let index = 0; index < source.length; index += 1) {
+        const token = source[index];
+        // Object keys remain strings, even when their text looks like JSON.
+        const decoded = depth < 16 && token.startsWith('"') && source[index + 1] !== ":"
+          ? embeddedJson(JSON.parse(token))
+          : null;
+        if (decoded === null) {
+          expanded.push(token);
+        } else {
+          decodedCount += 1;
+          append(jsonTokens(decoded), depth + 1);
+        }
+      }
+    }
+    append(tokens, 0);
+    return { tokens: expanded, decodedCount };
+  }
+
   function formatJson(tokens, indent) {
     let depth = 0;
     const parts = [];
@@ -317,7 +374,7 @@
     return lines.join("\n");
   }
 
-  function convert(action, input, { indent: width = 2 } = {}) {
+  function convert(action, input, { indent: width = 2, decodeEmbedded = true } = {}) {
     if (!Object.hasOwn(actionFormats, action)) throw new Error("请选择有效的转换方式。");
     const [inputFormat, outputFormat] = actionFormats[action];
     const source = input.replace(/^\uFEFF/, "");
@@ -325,6 +382,7 @@
     const indent = " ".repeat(width === 4 ? 4 : 2);
 
     let output;
+    let decodedCount = 0;
     if (action === "csv-to-json") {
       output = csvToJson(source, indent);
     } else {
@@ -336,7 +394,9 @@
         if (action === "minify") {
           output = tokens.join("");
         } else if (action === "format") {
-          output = formatJson(tokens, indent);
+          const expanded = decodeEmbedded ? expandEmbeddedJson(tokens) : { tokens, decodedCount: 0 };
+          decodedCount = expanded.decodedCount;
+          output = formatJson(expanded.tokens, indent);
         } else {
           const tree = jsonTree(tokens);
           try {
@@ -350,7 +410,7 @@
         }
       }
     }
-    return { output, inputFormat, outputFormat };
+    return { output, inputFormat, outputFormat, decodedCount };
   }
 
   if (typeof module === "object" && module.exports) {

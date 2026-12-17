@@ -19,7 +19,7 @@ const rowsSample = `[
 const csvSample = "id,name,role\n001,小林,开发者\n002,小周,设计师";
 
 const modes = {
-  format: { input: "JSON", output: "JSON", indent: true, help: "粘贴 JSON 后自动格式化。" },
+  format: { input: "JSON", output: "JSON", indent: true, help: "粘贴 JSON 后自动格式化，可展开嵌套 JSON 字符串。" },
   minify: { input: "JSON", output: "JSON", help: "去掉多余的空格和换行，保留字段和值。" },
   validate: { input: "JSON", output: "JSON", label: "开始校验", help: "检查 JSON 语法，并提示解析出错的位置。" },
   "json-to-csv": { input: "JSON", output: "CSV", sample: rowsSample, help: "输入对象数组。CSV 首行汇总所有字段，嵌套值写成 JSON 文本。" },
@@ -40,29 +40,59 @@ const highlightLimit = 120_000;
 const formatCount = new Intl.NumberFormat("zh-CN");
 const jsonToken = /"(?:\\[\s\S]|[^"\\])*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
-function highlightJson(value, target) {
+function paintCode(value, target, syntax, matches = [], current = null) {
   const fragment = document.createDocumentFragment();
+  let matchIndex = 0;
+  let currentMark;
   let end = 0;
 
-  for (const token of value.matchAll(jsonToken)) {
-    const [text] = token;
-    fragment.append(value.slice(end, token.index));
-    end = token.index + text.length;
+  function appendRange(start, stop, className) {
+    if (start === stop) return;
+    const parent = className ? document.createElement("span") : fragment;
+    if (className) parent.className = className;
 
-    const span = document.createElement("span");
-    if (text.startsWith('"')) {
-      let next = end;
-      while (/\s/.test(value.charAt(next))) next += 1;
-      span.className = value[next] === ":" ? "token-key" : "token-string";
-    } else {
-      span.className = /^[a-z]/.test(text) ? "token-literal" : "token-number";
+    let cursor = start;
+    while (cursor < stop) {
+      const match = matches[matchIndex];
+      if (!match || match.start >= stop) {
+        parent.append(value.slice(cursor, stop));
+        break;
+      }
+      if (cursor < match.start) {
+        parent.append(value.slice(cursor, match.start));
+        cursor = match.start;
+      }
+      const matchEnd = Math.min(stop, match.end);
+      const mark = document.createElement("mark");
+      mark.className = match === current ? "search-match search-current" : "search-match";
+      mark.textContent = value.slice(cursor, matchEnd);
+      parent.append(mark);
+      if (match === current && !currentMark) currentMark = mark;
+      cursor = matchEnd;
+      if (cursor === match.end) matchIndex += 1;
     }
-    span.textContent = text;
-    fragment.append(span);
+    if (className) fragment.append(parent);
   }
 
-  fragment.append(value.slice(end));
+  if (syntax) {
+    for (const token of value.matchAll(jsonToken)) {
+      const [text] = token;
+      appendRange(end, token.index);
+      end = token.index + text.length;
+      let className;
+      if (text.startsWith('"')) {
+        let next = end;
+        while (/\s/.test(value.charAt(next))) next += 1;
+        className = value[next] === ":" ? "token-key" : "token-string";
+      } else {
+        className = /^[a-z]/.test(text) ? "token-literal" : "token-number";
+      }
+      appendRange(token.index, end, className);
+    }
+  }
+  appendRange(end, value.length);
   target.replaceChildren(fragment);
+  return currentMark;
 }
 
 function createEditor(name) {
@@ -74,6 +104,7 @@ function createEditor(name) {
   let lineCount = 1;
   let firstShown;
   let lastShown;
+  let currentFormat = "JSON";
 
   function syncScroll() {
     const top = textarea.scrollTop;
@@ -91,16 +122,38 @@ function createEditor(name) {
     highlight.style.transform = `translate(${-left}px, ${-top}px)`;
   }
 
-  function render(format, resetScroll = false) {
+  function showMatches(matches = [], current = null, reveal = false) {
     const value = textarea.value;
-    const highlighted = format === "JSON" && value.length > 0 && value.length <= highlightLimit;
-    container.classList.toggle("is-highlighted", highlighted);
-    if (highlighted) {
-      highlightJson(value, highlight);
+    const syntax = currentFormat === "JSON" && value.length > 0 && value.length <= highlightLimit;
+    const visibleMatches = matches.length > 1500 || value.length > highlightLimit
+      ? (current ? [current] : [])
+      : matches;
+    container.classList.toggle("is-highlighted", syntax || visibleMatches.length > 0);
+    container.classList.toggle("is-searching", visibleMatches.length > 0);
+    if (syntax || visibleMatches.length > 0) {
+      const mark = paintCode(value, highlight, syntax, visibleMatches, current);
+      if (reveal && mark) {
+        const bounds = textarea.getBoundingClientRect();
+        const matchBounds = mark.getClientRects()[0];
+        if (matchBounds) {
+          if (matchBounds.top < bounds.top || matchBounds.bottom > bounds.top + textarea.clientHeight) {
+            textarea.scrollTop += matchBounds.top - bounds.top - textarea.clientHeight / 2;
+          }
+          if (matchBounds.left < bounds.left || matchBounds.right > bounds.left + textarea.clientWidth) {
+            textarea.scrollLeft += matchBounds.left - bounds.left - 12;
+          }
+          syncScroll();
+        }
+      }
     } else {
       highlight.replaceChildren();
     }
+  }
 
+  function render(format, resetScroll = false) {
+    currentFormat = format;
+    const value = textarea.value;
+    showMatches();
     lineCount = 1;
     let characters = 0;
     for (const character of value) {
@@ -130,7 +183,112 @@ function createEditor(name) {
   } else {
     window.addEventListener("resize", syncScroll);
   }
-  return { textarea, render };
+  return { textarea, render, showMatches };
+}
+
+function setupEditorSearch(inputEditor, outputEditor) {
+  const bar = get("find-template").content.firstElementChild.cloneNode(true);
+  const query = bar.querySelector("input");
+  const count = bar.querySelector(".find-count");
+  const [previous, next, close] = bar.querySelectorAll("button");
+  const editors = [
+    { editor: inputEditor, panel: get("input-panel"), name: "输入", button: get("find-input") },
+    { editor: outputEditor, panel: get("output-panel"), name: "输出", button: get("find-output") },
+  ];
+  let active;
+  let hovered;
+  let matches = [];
+  let selected = -1;
+
+  function display(reveal = true) {
+    count.textContent = query.value ? (matches.length ? `${selected + 1} / ${matches.length}` : "无匹配") : "";
+    previous.disabled = next.disabled = matches.length === 0;
+    active.editor.showMatches(matches, matches[selected], reveal);
+  }
+
+  function refresh(editor, reveal = false) {
+    if (!active || (editor && active.editor !== editor)) return;
+    const value = active.editor.textarea.value;
+    const start = matches[selected]?.start ?? active.editor.textarea.selectionStart;
+    const escaped = query.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    matches = [];
+    if (escaped) {
+      for (const match of value.matchAll(new RegExp(escaped, "giu"))) {
+        matches.push({ start: match.index, end: match.index + match[0].length });
+      }
+    }
+    selected = matches.findIndex((match) => match.start >= start);
+    if (selected === -1 && matches.length) selected = 0;
+    display(reveal);
+  }
+
+  function open(scope) {
+    if (active !== scope) {
+      active?.editor.showMatches();
+      active = scope;
+      matches = [];
+      selected = -1;
+      const textarea = scope.editor.textarea;
+      const selection = textarea.value.slice(textarea.selectionStart, textarea.selectionEnd);
+      if (selection && !/[\r\n]/.test(selection)) query.value = selection;
+      bar.setAttribute("aria-label", `查找${scope.name}内容`);
+      query.placeholder = `在${scope.name}中查找…`;
+      query.setAttribute("aria-label", `在${scope.name}中查找`);
+      scope.panel.querySelector(".editor").before(bar);
+    }
+    refresh(undefined, true);
+    query.focus({ preventScroll: true });
+    query.select();
+  }
+
+  function dismiss() {
+    const textarea = active.editor.textarea;
+    const match = matches[selected];
+    active.editor.showMatches();
+    bar.remove();
+    active = undefined;
+    matches = [];
+    selected = -1;
+    textarea.focus({ preventScroll: true });
+    if (match) textarea.setSelectionRange(match.start, match.end);
+  }
+
+  function move(step) {
+    if (!matches.length) return;
+    selected = (selected + step + matches.length) % matches.length;
+    display();
+  }
+
+  for (const scope of editors) {
+    scope.button.addEventListener("click", () => open(scope));
+    scope.panel.addEventListener("pointerenter", () => { hovered = scope; });
+    scope.panel.addEventListener("pointerleave", () => { if (hovered === scope) hovered = undefined; });
+  }
+  query.addEventListener("input", () => refresh(undefined, true));
+  query.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      move(event.shiftKey ? -1 : 1);
+    }
+  });
+  previous.addEventListener("click", () => move(-1));
+  next.addEventListener("click", () => move(1));
+  close.addEventListener("click", dismiss);
+  document.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    const focused = editors.find((scope) => scope.panel.contains(document.activeElement));
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
+      const scope = focused ?? hovered;
+      if (!scope) return;
+      event.preventDefault();
+      open(scope);
+    } else if (event.key === "Escape" && active && active === focused) {
+      event.preventDefault();
+      dismiss();
+    }
+  });
+  return { refresh };
 }
 
 function setupTheme() {
@@ -227,7 +385,7 @@ function setupWorkspaceFullscreen() {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.isComposing && !document.fullscreenElement && workspace.classList.contains("is-fullscreen")) {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && !document.fullscreenElement && workspace.classList.contains("is-fullscreen")) {
       event.preventDefault();
       setFullscreen(false);
     }
@@ -244,9 +402,11 @@ const status = get("status");
 const filePicker = get("file-picker");
 const modeSelect = get("mode-select");
 const indent = get("indent");
+const decodeEmbedded = get("decode-embedded");
 const runButton = get("run");
 const copyButton = get("copy-output");
 const downloadButton = get("download-output");
+const editorSearch = setupEditorSearch(input, output);
 
 let activeMode = "format";
 let showingSample = false;
@@ -263,6 +423,7 @@ function setOutput(value) {
   outputValue = value;
   output.textarea.value = value ?? "";
   output.render(modes[activeMode].output, true);
+  editorSearch.refresh(output);
   outputEmpty.hidden = Boolean(value);
   outputEmpty.lastElementChild.textContent = value === "" ? "转换结果为空" : "转换结果会显示在这里";
   copyButton.disabled = !value;
@@ -279,6 +440,7 @@ function setInput(value) {
   importedText = undefined;
   input.textarea.value = value;
   input.render(modes[activeMode].input, true);
+  editorSearch.refresh(input);
   resetResult();
 }
 
@@ -294,6 +456,7 @@ function selectMode(value) {
   get("input-format").textContent = mode.input;
   get("output-format").textContent = mode.output;
   get("indent-field").hidden = !mode.indent;
+  get("decode-field").hidden = value !== "format";
   get("mode-help").textContent = mode.help;
   get("run-label").textContent = mode.label ?? "开始转换";
   input.textarea.placeholder = `在此粘贴或输入 ${mode.input}…`;
@@ -302,6 +465,7 @@ function selectMode(value) {
     loadSample();
   } else {
     input.render(mode.input);
+    editorSearch.refresh(input);
     resetResult();
   }
 }
@@ -317,9 +481,11 @@ function run() {
   }
 
   try {
-    const result = JsonConverters.convert(activeMode, text, { indent: Number(indent.value) });
+    const result = JsonConverters.convert(activeMode, text, { indent: Number(indent.value), decodeEmbedded: decodeEmbedded.checked });
     setOutput(result.output);
-    setStatus(activeMode === "validate" ? "校验通过。JSON 语法有效。" : "转换完成。", "success");
+    const message = activeMode === "validate" ? "校验通过。JSON 语法有效。"
+      : result.decodedCount ? `转换完成，已解码 ${result.decodedCount} 处嵌套 JSON。` : "转换完成。";
+    setStatus(message, "success");
   } catch (error) {
     input.textarea.setAttribute("aria-invalid", "true");
     setStatus(error.message || "处理失败，请检查输入。", "error");
@@ -404,6 +570,7 @@ input.textarea.addEventListener("input", (event) => {
   showingSample = false;
   importedText = undefined;
   input.render(modes[activeMode].input);
+  editorSearch.refresh(input);
   if (activeMode === "format" && event.inputType === "insertFromPaste") {
     run();
   } else {
@@ -442,6 +609,9 @@ inputPanel.addEventListener("drop", (event) => {
   openFile(file);
 });
 indent.addEventListener("change", () => {
+  if (outputValue !== undefined) run();
+});
+decodeEmbedded.addEventListener("change", () => {
   if (outputValue !== undefined) run();
 });
 runButton.addEventListener("click", run);

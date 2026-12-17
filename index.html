@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8fc">
   <title>JSON 转换工具</title>
-  <link rel="stylesheet" href="styles.css?v=3">
-  <script src="converters.js" defer></script>
-  <script src="app.js?v=3" defer></script>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="converters.js?v=4" defer></script>
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <main class="tool-area" id="converter-workspace">
@@ -55,6 +55,7 @@
           <button type="button" id="load-sample" class="tool-button"><i class="icon icon-file" aria-hidden="true"></i>示例</button>
           <button type="button" id="open-file" class="tool-button"><i class="icon icon-folder" aria-hidden="true"></i>打开文件</button>
           <button type="button" id="clear-input" class="tool-button"><i class="icon icon-clear" aria-hidden="true"></i>清空</button>
+          <button type="button" id="find-input" class="tool-button find-button" aria-label="查找输入内容" title="查找输入内容 (Ctrl+F)"><i class="icon icon-find" aria-hidden="true"></i></button>
           <input id="file-picker" type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>
         </div>
       </div>
@@ -73,8 +74,12 @@
 
     <section id="output-panel" class="editor-panel" aria-labelledby="output-heading">
       <div class="panel-header">
-        <h2 id="output-heading"><label for="output">输出</label><span id="output-format" class="format-tag">JSON</span></h2>
+        <div class="output-options">
+          <h2 id="output-heading"><label for="output">输出</label><span id="output-format" class="format-tag">JSON</span></h2>
+          <label class="decode-option" id="decode-field" title="自动展开编码或转义后的 JSON 对象和数组"><input id="decode-embedded" type="checkbox" checked>自动解码</label>
+        </div>
         <div class="panel-tools">
+          <button type="button" id="find-output" class="tool-button find-button" aria-label="查找输出内容" title="查找输出内容 (Ctrl+F)"><i class="icon icon-find" aria-hidden="true"></i></button>
           <button type="button" id="copy-output" class="tool-button" disabled><i class="icon icon-copy" aria-hidden="true"></i>复制</button>
           <button type="button" id="download-output" class="tool-button" disabled><i class="icon icon-download" aria-hidden="true"></i>下载</button>
         </div>
@@ -89,6 +94,18 @@
       </div>
       <div class="panel-footer"><span id="output-count">0 字符</span></div>
     </section>
+
+    <template id="find-template">
+      <div class="find-bar" role="search" aria-label="查找编辑器内容">
+        <input id="find-query" type="text" autocomplete="off" spellcheck="false" aria-label="查找内容" placeholder="查找内容…">
+        <span id="find-count" class="find-count" aria-live="polite"></span>
+        <div class="find-tools">
+          <button type="button" id="find-previous" class="tool-button" title="上一个 (Shift+Enter)" aria-label="上一个">↑</button>
+          <button type="button" id="find-next" class="tool-button" title="下一个 (Enter)" aria-label="下一个">↓</button>
+          <button type="button" id="find-close" class="tool-button" title="关闭 (Esc)" aria-label="关闭查找">×</button>
+        </div>
+      </div>
+    </template>
   </main>
 </body>
 </html>
