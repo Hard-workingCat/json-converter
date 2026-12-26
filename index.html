@@ -4,27 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8fc">
-  <title>JSON 转换工具</title>
-  <link rel="stylesheet" href="styles.css?v=4">
-  <script src="converters.js?v=4" defer></script>
-  <script src="app.js?v=4" defer></script>
+  <title>JSONKit · JSON 转换工具</title>
+  <meta name="description" content="在浏览器本地格式化和校验 JSON，查看树形结构，使用 JSONPath 提取字段，处理 Base64、URL、Unicode 和时间戳。">
+  <link rel="stylesheet" href="styles.css?v=2.1.0">
+  <script src="codecs.js?v=2.1.0" defer></script>
+  <script src="converters.js?v=2.1.0" defer></script>
+  <script src="json-path.js?v=2.1.0" defer></script>
+  <script src="inspector.js?v=2.1.0" defer></script>
+  <script src="app.js?v=2.1.0" defer></script>
 </head>
 <body>
   <main class="tool-area" id="converter-workspace">
     <header class="workspace-bar">
-      <h1 class="brand"><span class="brand-mark" aria-hidden="true">{ }</span>JSON 转换工具</h1>
+      <h1 class="brand"><span class="brand-mark" aria-hidden="true">{ }</span>JSONKit <span class="version">v2.1</span></h1>
+      <nav class="groups" aria-label="工具分类">
+        <button type="button" data-group="json" aria-pressed="true">JSON 工具</button>
+        <button type="button" data-group="codecs" aria-pressed="false">编解码</button>
+        <button type="button" data-group="convert" aria-pressed="false">格式转换</button>
+        <button type="button" data-group="time" aria-pressed="false">时间戳</button>
+      </nav>
       <div class="convert-controls">
         <label class="select-field mode-control" for="mode-select">
           <span>转换模式</span>
-          <select id="mode-select" aria-describedby="mode-help">
-            <option value="format" selected>格式化</option>
-            <option value="minify">压缩</option>
-            <option value="validate">校验</option>
-            <option value="json-to-csv">JSON → CSV</option>
-            <option value="csv-to-json">CSV → JSON</option>
-            <option value="json-to-xml">JSON → XML</option>
-            <option value="json-to-yaml">JSON → YAML</option>
-          </select>
+          <select id="mode-select" aria-describedby="mode-help"></select>
         </label>
         <label id="indent-field" class="select-field" for="indent">
           <span>缩进</span>
@@ -33,11 +35,16 @@
             <option value="4">4 个空格</option>
           </select>
         </label>
-        <button type="button" id="run" class="primary-button" aria-keyshortcuts="Control+Enter Meta+Enter"><span id="run-label">开始转换</span></button>
+        <button type="button" class="workspace-button" id="reverse" hidden>切换方向</button>
+        <button type="button" class="workspace-button" id="now" hidden>当前时间</button>
+        <label class="decode-option" id="decode-field" title="自动识别整段编码，并展开字符串中的 JSON 对象和数组"><input id="decode-embedded" type="checkbox" checked>自动解码</label>
+        <label class="decode-option" id="readable-field" title="将 JSON 字符串中的 Unicode 转义显示为可读字符"><input id="readable" type="checkbox">还原 Unicode</label>
+        <button type="button" id="run" class="primary-button" aria-keyshortcuts="Control+Enter Meta+Enter"><span id="run-label">开始转换</span><kbd aria-hidden="true">Ctrl ↵</kbd></button>
       </div>
       <div class="workspace-tools">
+        <span class="local-info" title="输入和转换结果只在当前浏览器中处理"><i aria-hidden="true"></i>本地处理</span>
         <button type="button" class="workspace-button" id="theme-toggle" aria-pressed="false">
-          <i class="icon icon-theme" aria-hidden="true"></i><span>深色模式</span>
+          <i class="icon icon-theme" aria-hidden="true"></i><span id="theme-label">深色模式</span>
         </button>
         <button type="button" class="workspace-button" id="fullscreen-toggle" aria-pressed="false" aria-controls="converter-workspace">
           <i class="icon icon-fullscreen" aria-hidden="true"></i><span id="fullscreen-label">全屏</span>
@@ -76,13 +83,35 @@
       <div class="panel-header">
         <div class="output-options">
           <h2 id="output-heading"><label for="output">输出</label><span id="output-format" class="format-tag">JSON</span></h2>
-          <label class="decode-option" id="decode-field" title="自动展开编码或转义后的 JSON 对象和数组"><input id="decode-embedded" type="checkbox" checked>自动解码</label>
+          <div id="views" class="view-switch" role="group" aria-label="输出视图">
+            <button type="button" id="view-text" aria-pressed="true">文本</button>
+            <button type="button" id="view-tree" aria-pressed="false">树形</button>
+          </div>
+          <button type="button" id="path-toggle" class="tool-button" aria-controls="path-bar" aria-expanded="false">JSONPath</button>
         </div>
         <div class="panel-tools">
           <button type="button" id="find-output" class="tool-button find-button" aria-label="查找输出内容" title="查找输出内容 (Ctrl+F)"><i class="icon icon-find" aria-hidden="true"></i></button>
-          <button type="button" id="copy-output" class="tool-button" disabled><i class="icon icon-copy" aria-hidden="true"></i>复制</button>
-          <button type="button" id="download-output" class="tool-button" disabled><i class="icon icon-download" aria-hidden="true"></i>下载</button>
+          <button type="button" id="reuse-output" class="tool-button" title="用输出替换输入" aria-label="输出转输入" disabled><i class="icon icon-reuse" aria-hidden="true"></i></button>
+          <button type="button" id="copy-output" class="tool-button" title="复制输出" disabled><i class="icon icon-copy" aria-hidden="true"></i>复制</button>
+          <button type="button" id="download-output" class="tool-button" title="下载输出" disabled><i class="icon icon-download" aria-hidden="true"></i>下载</button>
         </div>
+      </div>
+      <form id="path-bar" class="path-bar" hidden>
+        <label for="path">JSONPath</label>
+        <input id="path" type="text" aria-label="JSONPath 表达式" placeholder="$.users[*].name" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit" class="primary-button">查询</button>
+        <button type="button" class="tool-button" id="path-clear">重置</button>
+        <button type="button" class="tool-button" id="path-close" aria-label="关闭查询并恢复完整输出">×</button>
+      </form>
+      <div id="tree-view" hidden>
+        <div class="tree-controls">
+          <button type="button" class="tool-button" id="expand-all">全部展开</button>
+          <button type="button" class="tool-button" id="collapse-all">全部折叠</button>
+          <code id="node-path" aria-live="polite">$</code>
+          <button type="button" class="tool-button" id="copy-path">复制路径</button>
+          <button type="button" class="tool-button" id="copy-value">复制值</button>
+        </div>
+        <div id="tree" aria-label="JSON 树形视图" role="group"></div>
       </div>
       <div class="editor" id="output-editor">
         <div class="gutter" aria-hidden="true"><pre id="output-lines">1</pre></div>
@@ -92,7 +121,10 @@
           <div id="output-empty" class="output-empty"><span>转换结果会显示在这里</span></div>
         </div>
       </div>
-      <div class="panel-footer"><span id="output-count">0 字符</span></div>
+      <div class="panel-footer">
+        <span id="output-count">0 字符</span>
+        <span id="result-summary" aria-live="polite"></span>
+      </div>
     </section>
 
     <template id="find-template">

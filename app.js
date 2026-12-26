@@ -3,14 +3,14 @@
 const get = (id) => document.getElementById(id);
 
 const jsonSample = `{
-  "name": "示例项目",
-  "version": 1,
-  "enabled": true,
-  "tags": ["JSON", "CSV", "XML"],
-  "owner": {
-    "name": "小林",
-    "role": "开发者"
-  }
+  "project": "JSONKit",
+  "version": "2.1",
+  "users": [
+    {"id": 1234567890123456789, "name": "小林", "active": true},
+    {"id": 2, "name": "小周", "active": false}
+  ],
+  "payload": "eyJpZCI6MX0%3D",
+  "message": "\\u4f60\\u597d"
 }`;
 const rowsSample = `[
   {"id": "001", "name": "小林", "role": "开发者"},
@@ -18,17 +18,35 @@ const rowsSample = `[
 ]`;
 const csvSample = "id,name,role\n001,小林,开发者\n002,小周,设计师";
 
+function codec(name, reverse, help, sample = "你好，JSONKit！") {
+  return { group: "codecs", name, input: "文本", output: "文本", reverse, help, sample,
+    label: reverse.endsWith("encode") || reverse === "escape" ? "解码" : "编码" };
+}
+
 const modes = {
-  format: { input: "JSON", output: "JSON", indent: true, help: "粘贴 JSON 后自动格式化，可展开嵌套 JSON 字符串。" },
-  minify: { input: "JSON", output: "JSON", help: "去掉多余的空格和换行，保留字段和值。" },
-  validate: { input: "JSON", output: "JSON", label: "开始校验", help: "检查 JSON 语法，并提示解析出错的位置。" },
-  "json-to-csv": { input: "JSON", output: "CSV", sample: rowsSample, help: "输入对象数组。CSV 首行汇总所有字段，嵌套值写成 JSON 文本。" },
-  "csv-to-json": { input: "CSV", output: "JSON", indent: true, sample: csvSample, help: "以首行作为字段名，单元格保留为字符串。" },
-  "json-to-xml": { input: "JSON", output: "XML", indent: true, help: "生成 root 根元素，数组元素使用 item 标签。" },
-  "json-to-yaml": { input: "JSON", output: "YAML", indent: true, help: "将 JSON 转为 YAML，并保留字符串、数字和布尔值的区别。" },
+  format: { group: "json", name: "格式化", input: "JSON", output: "JSON", indent: true, label: "格式化",
+    help: "粘贴即格式化，可自动识别 Base64、URL 编码及转义 JSON。" },
+  minify: { group: "json", name: "压缩", input: "JSON", output: "JSON", label: "压缩", help: "去掉多余的空格和换行，保留字段和值。" },
+  validate: { group: "json", name: "校验", input: "JSON", output: "JSON", label: "校验", help: "检查 JSON 语法，并提示解析出错的位置。" },
+  "base64-decode": codec("Base64 解码", "base64-encode", "兼容 Base64URL，输出 UTF-8 文本。", "5L2g5aW9"),
+  "base64-encode": codec("Base64 编码", "base64-decode", "按 UTF-8 编码，支持中文和表情。"),
+  "base64url-encode": codec("Base64URL 编码", "base64-decode", "使用 URL 安全字符，不添加等号填充。"),
+  "url-decode": codec("URL 解码", "url-encode", "解码一层百分号编码，保留加号。", "%E4%BD%A0%E5%A5%BD"),
+  "url-encode": codec("URL 编码", "url-decode", "将文本编码为 URL 参数值。", "中文 & JSON+CSV"),
+  "unicode-decode": codec("Unicode 解码", "unicode-encode", "将 Unicode 转义序列还原为文字。", "\\u4f60\\u597d"),
+  "unicode-encode": codec("Unicode 编码", "unicode-decode", "转义非 ASCII 字符、反斜杠和控制字符。"),
+  unescape: codec("JSON 去转义", "escape", "去掉一层 JSON 字符串转义，支持无外层引号的片段。", '{\\"id\\":1}'),
+  escape: codec("JSON 转义", "unescape", "将任意文本转为带引号的 JSON 字符串。", '{"name":"小林"}'),
+  "json-to-csv": { group: "convert", name: "JSON → CSV", input: "JSON", output: "CSV", sample: rowsSample, help: "输入对象数组。嵌套值写成 JSON 文本。" },
+  "csv-to-json": { group: "convert", name: "CSV → JSON", input: "CSV", output: "JSON", indent: true, sample: csvSample, help: "以首行作为字段名，单元格保留为字符串。" },
+  "json-to-xml": { group: "convert", name: "JSON → XML", input: "JSON", output: "XML", indent: true, help: "生成 root 根元素，数组元素使用 item 标签。" },
+  "json-to-yaml": { group: "convert", name: "JSON → YAML", input: "JSON", output: "YAML", indent: true, help: "将 JSON 转为 YAML，保留原始类型。" },
+  timestamp: { group: "time", name: "时间戳互转", input: "文本", output: "文本", label: "转换", sample: "1735689600000",
+    help: "输入秒、13 位毫秒或日期时间。未指定时区时使用本地时间。", placeholder: "输入时间戳或日期，例如 2025-01-01 08:00:00" },
 };
 
 const downloadFormats = {
+  文本: { extension: "txt", mime: "text/plain" },
   JSON: { extension: "json", mime: "application/json" },
   CSV: { extension: "csv", mime: "text/csv" },
   XML: { extension: "xml", mime: "application/xml" },
@@ -223,6 +241,7 @@ function setupEditorSearch(inputEditor, outputEditor) {
   }
 
   function open(scope) {
+    if (scope.editor === outputEditor && inspector.isTree()) inspector.showText();
     if (active !== scope) {
       active?.editor.showMatches();
       active = scope;
@@ -288,7 +307,7 @@ function setupEditorSearch(inputEditor, outputEditor) {
       dismiss();
     }
   });
-  return { refresh };
+  return { refresh, closeOutput() { if (active?.editor === outputEditor) dismiss(); } };
 }
 
 function setupTheme() {
@@ -312,6 +331,7 @@ function setupTheme() {
     root.dataset.theme = theme;
     button.setAttribute("aria-pressed", String(dark));
     button.title = dark ? "切换到浅色模式" : "切换到深色模式";
+    get("theme-label").textContent = dark ? "浅色模式" : "深色模式";
     metaColor?.setAttribute("content", getComputedStyle(root).getPropertyValue("--background").trim());
   }
 
@@ -407,25 +427,41 @@ const runButton = get("run");
 const copyButton = get("copy-output");
 const downloadButton = get("download-output");
 const editorSearch = setupEditorSearch(input, output);
+const groups = document.querySelectorAll("[data-group]");
+const groupModes = { json: "format", codecs: "base64-decode", convert: "json-to-csv", time: "timestamp" };
+const inspector = setupInspector({
+  get, renderText, setStatus, copyText,
+  closeSearch: editorSearch.closeOutput,
+  ensureOutput: () => { run(); return outputValue !== undefined; },
+});
 
 let activeMode = "format";
 let showingSample = false;
 let importedText;
 let outputValue;
 let fileReadId = 0;
+let resultFormat = "JSON";
+let previousSize = 0;
 
 function setStatus(message = "", state = "") {
   status.textContent = message;
   status.dataset.state = state;
 }
 
-function setOutput(value) {
+function setOutput(value, format = modes[activeMode].output) {
+  resultFormat = format;
+  get("output-format").textContent = format;
+  inspector.setOutput(value, format);
+}
+
+function renderText(value) {
   outputValue = value;
   output.textarea.value = value ?? "";
-  output.render(modes[activeMode].output, true);
+  output.render(resultFormat, true);
   editorSearch.refresh(output);
   outputEmpty.hidden = Boolean(value);
   outputEmpty.lastElementChild.textContent = value === "" ? "转换结果为空" : "转换结果会显示在这里";
+  get("reuse-output").disabled = !value;
   copyButton.disabled = !value;
   downloadButton.disabled = value === undefined;
 }
@@ -439,6 +475,7 @@ function resetResult() {
 function setInput(value) {
   importedText = undefined;
   input.textarea.value = value;
+  previousSize = input.textarea.value.length;
   input.render(modes[activeMode].input, true);
   editorSearch.refresh(input);
   resetResult();
@@ -447,19 +484,32 @@ function setInput(value) {
 function loadSample() {
   showingSample = true;
   setInput(modes[activeMode].sample ?? jsonSample);
+  run();
 }
 
 function selectMode(value) {
   activeMode = value;
   const mode = modes[activeMode];
+  groupModes[mode.group] = value;
+  for (const button of groups) button.setAttribute("aria-pressed", String(button.dataset.group === mode.group));
+  modeSelect.replaceChildren();
+  for (const [key, option] of Object.entries(modes)) {
+    if (option.group === mode.group) modeSelect.add(new Option(option.name, key));
+  }
   modeSelect.value = value;
+  modeSelect.disabled = mode.group === "time";
+  get("reverse").hidden = !mode.reverse;
+  get("now").hidden = mode.group !== "time";
+  get("readable-field").hidden = value !== "format";
   get("input-format").textContent = mode.input;
   get("output-format").textContent = mode.output;
   get("indent-field").hidden = !mode.indent;
   get("decode-field").hidden = value !== "format";
   get("mode-help").textContent = mode.help;
   get("run-label").textContent = mode.label ?? "开始转换";
-  input.textarea.placeholder = `在此粘贴或输入 ${mode.input}…`;
+  input.textarea.placeholder = mode.placeholder ?? (value === "format" && decodeEmbedded.checked
+    ? "粘贴 JSON、Base64 或 URL 编码的 JSON…"
+    : "在此粘贴或输入 " + mode.input + "…");
 
   if (showingSample) {
     loadSample();
@@ -474,18 +524,31 @@ function run() {
   const mode = modes[activeMode];
   const text = importedText ?? input.textarea.value;
   resetResult();
-  if (!text.trim()) {
+  if (mode.group === "codecs" ? !text.length : !text.trim()) {
     input.textarea.setAttribute("aria-invalid", "true");
     setStatus(`请输入 ${mode.input}，或打开文件后再试。`, "error");
     return;
   }
 
   try {
-    const result = JsonConverters.convert(activeMode, text, { indent: Number(indent.value), decodeEmbedded: decodeEmbedded.checked });
-    setOutput(result.output);
-    const message = activeMode === "validate" ? "校验通过。JSON 语法有效。"
-      : result.decodedCount ? `转换完成，已解码 ${result.decodedCount} 处嵌套 JSON。` : "转换完成。";
-    setStatus(message, "success");
+    const result = JsonConverters.convert(activeMode, text, {
+      indent: Number(indent.value), decodeEmbedded: decodeEmbedded.checked, readable: get("readable").checked,
+    });
+    let format = result.outputFormat;
+    if (mode.group === "codecs" && /^\s*[\[{]/.test(result.output)) {
+      try {
+        JSON.parse(result.output);
+        format = "JSON";
+      } catch {
+        // Decoded plain text can also start with a bracket.
+      }
+    }
+    setOutput(result.output, format);
+    const notes = [];
+    if (result.steps.length) notes.push([...result.steps, "JSON 格式化"].join(" → "));
+    if (result.decodedCount) notes.push("已展开 " + result.decodedCount + " 处 JSON 字符串");
+    if (activeMode === "validate") notes.push("校验通过，JSON 语法有效");
+    setStatus(notes.length ? notes.join(" · ") + "。" : "转换完成。", "success");
   } catch (error) {
     input.textarea.setAttribute("aria-invalid", "true");
     setStatus(error.message || "处理失败，请检查输入。", "error");
@@ -514,19 +577,21 @@ async function openFile(file) {
   }
 }
 
-async function copyOutput() {
-  const text = outputValue;
+async function copyText(text, message = "已复制输出。") {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    if (outputValue !== text) return;
-    output.textarea.focus({ preventScroll: true });
-    output.textarea.select();
-    const writeRawText = (event) => {
+    const previous = document.activeElement;
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.className = "clipboard-helper";
+    get("converter-workspace").append(field);
+    field.select();
+    function writeRawText(event) {
       if (!event.clipboardData) return;
       event.clipboardData.setData("text/plain", text);
       event.preventDefault();
-    };
+    }
     let copied;
     document.addEventListener("copy", writeRawText);
     try {
@@ -535,18 +600,18 @@ async function copyOutput() {
       copied = false;
     } finally {
       document.removeEventListener("copy", writeRawText);
+      field.remove();
+      previous?.focus({ preventScroll: true });
     }
     if (!copied) {
-      setStatus("请按 Ctrl+C（Mac 上按 ⌘C）复制已选中的结果。", "error");
+      setStatus("浏览器阻止了复制，请手动选择文本复制。", "error");
       return;
     }
-    copyButton.focus({ preventScroll: true });
   }
-  if (outputValue === text) setStatus("已复制输出。", "success");
+  setStatus(message, "success");
 }
-
 function downloadOutput() {
-  const { extension, mime } = downloadFormats[modes[activeMode].output];
+  const { extension, mime } = downloadFormats[resultFormat];
   const file = new Blob([outputValue], { type: `${mime};charset=utf-8` });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
@@ -558,6 +623,42 @@ function downloadOutput() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus(`已发起下载 ${link.download}。`, "success");
 }
+if (/Mac/.test(navigator.platform)) runButton.querySelector("kbd").textContent = "⌘ ↵";
+
+for (const button of groups) {
+  button.addEventListener("click", () => {
+    fileReadId++;
+    const target = groupModes[button.dataset.group];
+    if (target !== activeMode) selectMode(target);
+  });
+}
+
+function reuse(target) {
+  if (outputValue === undefined) return;
+  const value = outputValue;
+  fileReadId++;
+  showingSample = false;
+  selectMode(target);
+  setInput(value);
+  input.textarea.focus();
+}
+
+get("reuse-output").onclick = () => {
+  const target = resultFormat === "JSON" ? "format" : resultFormat === "CSV" ? "csv-to-json" : activeMode;
+  reuse(target);
+};
+get("reverse").onclick = () => {
+  const target = modes[activeMode].reverse;
+  fileReadId++;
+  if (outputValue === undefined) selectMode(target);
+  else { reuse(target); run(); }
+};
+get("now").onclick = () => {
+  fileReadId++;
+  showingSample = false;
+  setInput(String(Date.now()));
+  run();
+};
 
 runButton.title = /Mac/.test(navigator.platform) ? "⌘+Enter" : "Ctrl+Enter";
 
@@ -565,13 +666,23 @@ modeSelect.addEventListener("change", () => {
   fileReadId += 1;
   selectMode(modeSelect.value);
 });
+input.textarea.addEventListener("beforeinput", () => {
+  const field = input.textarea;
+  previousSize = field.value.length - (field.selectionEnd - field.selectionStart);
+});
 input.textarea.addEventListener("input", (event) => {
   fileReadId += 1;
   showingSample = false;
   importedText = undefined;
   input.render(modes[activeMode].input);
   editorSearch.refresh(input);
-  if (activeMode === "format" && event.inputType === "insertFromPaste") {
+  // Clipboard integrations may send an ordinary input event without a paste type.
+  const size = input.textarea.value.length;
+  const bulkInsert = event.inputType === "insertFromPaste" || (!event.isComposing &&
+    (!event.inputType || event.inputType.startsWith("insert")) &&
+    (event.data?.length > 1 || size - previousSize > 1 || (!event.inputType && size > 1)));
+  previousSize = size;
+  if (activeMode === "format" && bulkInsert) {
     run();
   } else {
     resetResult();
@@ -612,10 +723,14 @@ indent.addEventListener("change", () => {
   if (outputValue !== undefined) run();
 });
 decodeEmbedded.addEventListener("change", () => {
-  if (outputValue !== undefined) run();
+  input.textarea.placeholder = decodeEmbedded.checked ? "粘贴 JSON、Base64 或 URL 编码的 JSON…" : "在此粘贴或输入 JSON…";
+  if (input.textarea.value.trim()) run();
+});
+get("readable").addEventListener("change", () => {
+  if (input.textarea.value.trim()) run();
 });
 runButton.addEventListener("click", run);
-copyButton.addEventListener("click", copyOutput);
+copyButton.addEventListener("click", () => copyText(outputValue));
 downloadButton.addEventListener("click", downloadOutput);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing && !event.repeat) {

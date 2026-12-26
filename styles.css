@@ -114,12 +114,12 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .workspace-bar {
   grid-area: toolbar;
   display: grid;
-  grid-template-areas: "brand convert view";
+  grid-template-areas: "brand groups view" "convert convert convert";
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 12px;
+  gap: 8px 24px;
   margin-bottom: 8px;
-  padding: 6px 8px;
+  padding: 10px 14px;
 }
 .brand {
   grid-area: brand;
@@ -127,7 +127,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -146,7 +146,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   grid-area: convert;
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 .select-field {
@@ -167,7 +170,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   color: var(--text);
   font-weight: 550;
 }
-#mode-select { width: 122px; }
+#mode-select { width: 164px; }
 .workspace-tools { grid-area: view; display: flex; justify-content: end; gap: 5px; }
 .workspace-button {
   display: inline-flex;
@@ -191,19 +194,20 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 }
 #input-panel { grid-area: input; }
 #output-panel { grid-area: output; }
-.editor-panel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
+.editor-panel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: 0; overflow: hidden; }
 .editor-panel .panel-header { grid-row: 1; }
 .editor-panel .find-bar { grid-row: 2; }
-.editor-panel .editor { grid-row: 3; }
-.editor-panel .panel-footer { grid-row: 4; }
+.editor-panel .path-bar { grid-row: 3; }
+.editor-panel .editor, #tree-view { grid-row: 4; }
+.editor-panel .panel-footer { grid-row: 5; }
 .editor-panel:focus-within { border-color: var(--panel-focus); }
 .editor-panel.is-dragging { outline: 2px dashed var(--accent); outline-offset: -3px; }
 .editor-panel.is-dragging .code-body { background: var(--accent-light); }
 .panel-header, .panel-footer { display: flex; align-items: center; justify-content: space-between; }
-.panel-header { min-height: 40px; gap: 6px; padding: 3px 9px 3px 11px; }
+.panel-header { flex-wrap: wrap; min-height: 46px; gap: 4px; padding: 5px 9px 5px 11px; }
 .panel-header h2 { display: flex; margin: 0; align-items: center; gap: 7px; font-size: 14px; font-weight: 750; }
 .output-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.decode-option { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text); white-space: nowrap; cursor: pointer; }
+.decode-option { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); white-space: nowrap; cursor: pointer; }
 .decode-option input { width: 13px; height: 13px; margin: 0; accent-color: var(--primary); }
 .format-tag {
   padding: 4px 7px;
@@ -352,18 +356,135 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .icon-download::after { content: "↓"; top: -4px; left: 3px; font: 600 14px/15px system-ui, sans-serif; }
 .icon-find::before { content: ""; width: 10px; height: 10px; top: 1px; left: 1px; border: 1.5px solid; border-radius: 50%; }
 .icon-find::after { content: ""; width: 6px; height: 1.5px; top: 10px; left: 9px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+.version { font: 600 11px var(--mono); color: var(--accent); }
+.groups, .view-switch, .tree-controls, .path-bar, .local-info { display: flex; align-items: center; }
+.groups, .view-switch { gap: 3px; }
+.groups { grid-area: groups; min-width: 0; }
+.groups button, .view-switch button {
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 6px;
+}
+.groups button:hover, .groups button[aria-pressed="true"], #path-toggle[aria-expanded="true"] {
+  background: var(--accent-light);
+  color: var(--accent-strong);
+}
+.local-info { gap: 6px; margin-right: 10px; color: var(--muted); font-size: 12px; }
+.local-info i { width: 7px; height: 7px; border-radius: 50%; background: #32ac81; }
+#run { margin-left: auto; padding: 0 17px; }
+#run kbd { font: 11px var(--mono); color: #eeeaff; padding-left: 12px; }
+.view-switch { gap: 0; padding: 2px; border-radius: 7px; background: var(--gutter-bg); border: 1px solid var(--line); }
+.view-switch button { font-size: 12px; padding: 3px 10px; border-radius: 5px; }
+.view-switch button[aria-pressed="true"] { background: var(--surface); color: var(--accent-strong); box-shadow: 0 1px 3px #1d254329; }
+.view-switch button:hover { color: var(--accent); }
+#path-toggle { font: 600 12px var(--mono); color: var(--accent); }
+.icon-reuse::before { content: "⇤"; font: 18px/14px system-ui; top: -1px; }
+.clipboard-helper { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; opacity: 0; }
+.path-bar, .tree-controls {
+  padding: 5px 10px;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.path-bar label { font: 600 12px var(--mono); margin-right: 5px; }
+.path-bar input {
+  font: 13px var(--mono);
+  width: 0;
+  flex: 1;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--editor-bg);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.path-bar input[aria-invalid="true"] { border-color: var(--error-text); }
+#path-close { font-size: 18px; }
+#result-summary { color: var(--accent); }
+#tree-view { min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
+.tree-controls { padding: 3px 6px; }
+.tree-controls button { font-size: 11px; min-height: 28px; }
+#node-path {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+#tree {
+  flex: 1;
+  overflow: auto;
+  padding: 9px;
+  border-top: 1px solid var(--line);
+  background: var(--editor-bg);
+  font: 13px/26px var(--mono);
+}
+.tree-group { margin-left: 14px; padding-left: 7px; border-left: 1px solid var(--border); }
+.tree-row {
+  display: block;
+  min-width: 100%;
+  width: max-content;
+  padding: 1px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--code);
+  text-align: left;
+  white-space: pre;
+}
+.tree-row:hover { background: var(--surface); }
+.tree-row.selected { background: var(--accent-light); }
+.tree-count { color: var(--muted); }
+.disclosure { display: inline-block; width: 17px; color: var(--muted); }
+.tree-row[aria-expanded] .disclosure::before { content: ""; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(-45deg); }
+.tree-row[aria-expanded="true"] .disclosure::before { transform: translateY(-2px) rotate(45deg); }
+@media (max-width: 1000px) {
+  .local-info, #run kbd { display: none; }
+  .workspace-bar { column-gap: 12px; }
+  .groups button { padding-inline: 9px; }
+  .convert-controls { gap: 8px; }
+}
+@media (min-width: 681px) and (max-width: 955px), (max-width: 480px) {
+  #output-panel .panel-tools .tool-button { font-size: 0; gap: 0; padding-inline: 6px; min-width: 27px; }
+  #output-panel .panel-tools .icon { display: inline-block; }
+  .output-options { gap: 4px; }
+  .view-switch button { padding-inline: 6px; }
+  #path-toggle { padding-inline: 4px; }
+  .tree-controls { gap: 1px; }
+  .tree-controls button { padding-inline: 4px; }
+  .path-bar label { display: none; }
+}
 @media (max-width: 780px) {
-  .workspace-bar { grid-template-areas: "brand view" "convert convert"; grid-template-columns: 1fr auto; gap: 5px 8px; }
+  .workspace-bar { grid-template-areas: "brand view" "groups groups" "convert convert"; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+  .groups button { flex: 1; padding: 6px 2px; font-size: 12px; }
+  .workspace-bar { padding: 7px; }
+  .convert-controls { padding-top: 6px; }
+  .mode-control > span, #indent-field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 680px) {
   .tool-area {
     grid-template-areas: "toolbar" "status" "input" "output";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(138px, 1fr) minmax(138px, 1fr);
-    min-height: 410px;
+    grid-template-rows: auto auto minmax(160px, 1fr) minmax(225px, 1.2fr);
+    min-height: 610px;
     padding: 5px;
   }
   #output-panel { margin-top: 6px; }
+  .decode-option { order: 2; margin: 3px 8px 0 0; }
+  #decode-field { margin-right: 10px; }
+  .convert-controls:has(#decode-field:not([hidden]))::after { content: ""; order: 1; flex-basis: 100%; height: 0; }
+  .convert-controls { row-gap: 0; }
+  .panel-header { padding-inline: 7px; }
   .editor { grid-template-columns: var(--gutter-width, 34px) minmax(0, 1fr); }
   .gutter pre { padding-right: 7px; }
   .panel-tools { gap: 0; }
@@ -374,9 +495,12 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   .workspace-button .icon { width: 13px; height: 13px; }
   .brand { font-size: 13px; gap: 5px; }
   .brand-mark { width: 24px; height: 24px; }
-  .convert-controls { gap: 5px; }
+  .convert-controls { gap: 1px 5px; }
   .mode-control { flex: 1; min-width: 0; }
-  #mode-select { width: 100%; }
+  #run { padding-inline: 9px; }
+  #reverse, #now { font-size: 11px; }
+  .panel-header h2 { gap: 4px; font-size: 13px; }
+  #mode-select { width: 100%; min-width: 0; }
   .select-field > span {
     position: absolute;
     width: 1px;
@@ -390,6 +514,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   .tool-button { padding-inline: 6px; }
 }
 @media (max-width: 340px) {
+  #output-format, .version { display: none; }
+  #mode-select { padding-left: 2px; }
+  .tree-controls { flex-wrap: wrap; }
+  #node-path { flex-basis: 100%; order: 2; }
   .brand-mark, .workspace-button .icon { display: none; }
   .panel-header { padding-inline: 6px; }
   .panel-tools .tool-button { padding-inline: 4px; }

@@ -1,6 +1,7 @@
 (function (root) {
   "use strict";
 
+  const codecs = typeof module === "object" && module.exports ? require("./codecs.js") : root.JsonCodecs;
   const objectStart = "{";
   const arrayStart = "[";
   const actionFormats = {
@@ -11,6 +12,8 @@
     "csv-to-json": ["CSV", "JSON"],
     "json-to-xml": ["JSON", "XML"],
     "json-to-yaml": ["JSON", "YAML"],
+    timestamp: ["文本", "文本"],
+    ...Object.fromEntries(Object.keys(codecs.actions).map(key => [key, ["文本", "文本"]])),
   };
 
   function sourceLocation(source, position) {
@@ -53,40 +56,6 @@
     return source.match(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^ \t\r\n{}\[\],:"]+/g);
   }
 
-  function embeddedJson(value) {
-    let candidate = value.trim();
-    for (let layer = 0; layer <= 4; layer += 1) {
-      const first = candidate[0];
-      const last = candidate.at(-1);
-      if ((first === "{" && last === "}") || (first === "[" && last === "]")) {
-        try {
-          JSON.parse(candidate);
-          return candidate;
-        } catch {
-          // The value may still contain encoded delimiters.
-        }
-      }
-      if (layer === 4) break;
-
-      let decoded;
-      try {
-        if (first === '"' && last === '"') {
-          decoded = JSON.parse(candidate);
-        } else if (/%[0-9a-f]{2}/i.test(candidate)) {
-          decoded = decodeURIComponent(candidate);
-        } else if (/^[A-Za-z0-9+/_-]{4,}={0,2}$/.test(candidate)) {
-          const base64 = candidate.replaceAll("-", "+").replaceAll("_", "/");
-          const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-          decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        }
-      } catch {
-        break;
-      }
-      if (typeof decoded !== "string" || decoded === candidate) break;
-      candidate = decoded.trim();
-    }
-    return null;
-  }
 
   function expandEmbeddedJson(tokens) {
     const expanded = [];
@@ -96,13 +65,13 @@
         const token = source[index];
         // Object keys remain strings, even when their text looks like JSON.
         const decoded = depth < 16 && token.startsWith('"') && source[index + 1] !== ":"
-          ? embeddedJson(JSON.parse(token))
+          ? codecs.detect(JSON.parse(token))
           : null;
         if (decoded === null) {
           expanded.push(token);
         } else {
           decodedCount += 1;
-          append(jsonTokens(decoded), depth + 1);
+          append(jsonTokens(decoded.value), depth + 1);
         }
       }
     }
@@ -374,19 +343,40 @@
     return lines.join("\n");
   }
 
-  function convert(action, input, { indent: width = 2, decodeEmbedded = true } = {}) {
+  function inspect(source) {
+    validateJson(source);
+    const tokens = jsonTokens(source);
+    const tree = jsonTree(tokens);
+    const raw = node => tokens.slice(node.start, node.end).join("");
+    return { tree, raw };
+  }
+
+  function convert(action, input, { indent: width = 2, decodeEmbedded = true, readable = false } = {}) {
     if (!Object.hasOwn(actionFormats, action)) throw new Error("请选择有效的转换方式。");
     const [inputFormat, outputFormat] = actionFormats[action];
-    const source = input.replace(/^\uFEFF/, "");
-    if (/^[ \t\r\n]*$/.test(source)) throw new Error(`请输入 ${inputFormat} 内容。`);
+    let source = input.replace(/^\uFEFF/, "");
+    if (Object.hasOwn(codecs.actions, action) || action === "timestamp") {
+      if (!input.length) throw new Error("请输入需要处理的文本。");
+      const output = action === "timestamp" ? codecs.timestamp(input) : codecs.actions[action](input);
+      return { output, inputFormat, outputFormat, decodedCount: 0, steps: [] };
+    }
+    if (/^[ \t\r\n]*$/.test(source)) throw new Error('请输入 ' + inputFormat + ' 内容。');
     const indent = " ".repeat(width === 4 ? 4 : 2);
 
     let output;
     let decodedCount = 0;
+    let steps = [];
     if (action === "csv-to-json") {
       output = csvToJson(source, indent);
     } else {
-      validateJson(source);
+      try {
+        validateJson(source);
+      } catch (error) {
+        const detected = action === "format" && decodeEmbedded && codecs.detect(source);
+        if (!detected) throw error;
+        source = detected.value;
+        steps = detected.steps;
+      }
       if (action === "validate") {
         output = input;
       } else {
@@ -396,7 +386,11 @@
         } else if (action === "format") {
           const expanded = decodeEmbedded ? expandEmbeddedJson(tokens) : { tokens, decodedCount: 0 };
           decodedCount = expanded.decodedCount;
-          output = formatJson(expanded.tokens, indent);
+          // Only rewrite string tokens, preserving integer digits, key order and duplicate fields.
+          const visible = readable ? expanded.tokens.map(token =>
+            token.startsWith('"') && token.includes("\\u") ? JSON.stringify(JSON.parse(token)) : token
+          ) : expanded.tokens;
+          output = formatJson(visible, indent);
         } else {
           const tree = jsonTree(tokens);
           try {
@@ -410,12 +404,10 @@
         }
       }
     }
-    return { output, inputFormat, outputFormat, decodedCount };
+    return { output, inputFormat, outputFormat, decodedCount, steps };
   }
 
-  if (typeof module === "object" && module.exports) {
-    module.exports = { convert };
-  } else {
-    root.JsonConverters = { convert };
-  }
+  const api = { convert, inspect };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.JsonConverters = api;
 })(globalThis);
